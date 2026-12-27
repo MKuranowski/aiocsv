@@ -2,7 +2,7 @@ import csv
 import io
 import sys
 from collections.abc import AsyncIterator, Callable
-from typing import Protocol
+from typing import Protocol, TypeAlias
 
 import pytest
 
@@ -17,7 +17,10 @@ class Parser(Protocol):
     def line_num(self) -> int: ...
 
 
-PARSERS: list[Callable[[WithAsyncRead, DialectLike], Parser]] = [PyParser, CParser]
+ParserFactory: TypeAlias = Callable[[WithAsyncRead, DialectLike], Parser]
+
+
+PARSERS: list[ParserFactory] = [PyParser, CParser]
 PARSER_NAMES: list[str] = ["pure_python_parser", "c_parser"]
 
 
@@ -36,13 +39,11 @@ class AsyncStringIO:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_simple(parser: type[Parser]):
-    data = 'abc,"def",ghi\r\n' '"j""k""l",mno,pqr\r\n' 'stu,vwx,"yz"\r\n'
+async def test_parsing_simple(parser: ParserFactory):
+    data = 'abc,"def",ghi\r\n"j""k""l",mno,pqr\r\nstu,vwx,"yz"\r\n'
 
     csv_result = list(csv.reader(io.StringIO(data, newline="")))
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv.get_dialect("excel"))  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv.get_dialect("excel"))]
 
     assert csv_result == custom_result
     assert custom_result == [
@@ -54,13 +55,11 @@ async def test_parsing_simple(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_escapes(parser: type[Parser]):
-    data = 'ab$"c,de$\nf\r\n' '"$"",$$gh$"\r\n' '"i\nj",k$,\r\n'
+async def test_parsing_escapes(parser: ParserFactory):
+    data = 'ab$"c,de$\nf\r\n"$"",$$gh$"\r\n"i\nj",k$,\r\n'
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=True)
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [['ab"c', "de\nf"], ['"', '$gh"'], ["i\nj", "k,"]]
@@ -68,14 +67,12 @@ async def test_parsing_escapes(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_empty(parser: type[Parser]):
+async def test_parsing_empty(parser: ParserFactory):
     data = "\r\n  a,,\r\n,\r\n  "
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), skipinitialspace=True, strict=True)
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [[], ["a", "", ""], ["", ""], [""]]
@@ -83,16 +80,14 @@ async def test_parsing_empty(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_nonnumeric(parser: type[Parser]):
+async def test_parsing_nonnumeric(parser: ParserFactory):
     data = '1,2\n"a",,3.14'
 
     csv_parser = csv.reader(
         io.StringIO(data, newline=""), quoting=csv.QUOTE_NONNUMERIC, strict=True
     )
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [[1.0, 2.0], ["a", "", 3.14]]
@@ -100,7 +95,7 @@ async def test_parsing_nonnumeric(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_nonnumeric_invalid(parser: type[Parser]):
+async def test_parsing_nonnumeric_invalid(parser: ParserFactory):
     data = "1,2\na,3.14\n"
 
     csv_parser = csv.reader(
@@ -111,19 +106,17 @@ async def test_parsing_nonnumeric_invalid(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(ValueError):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_none_quoting(parser: type[Parser]):
+async def test_parsing_none_quoting(parser: ParserFactory):
     data = '1" hello,"2\na","3.14"'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), quoting=csv.QUOTE_NONE, strict=True)
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [['1" hello', '"2'], ['a"', '"3.14"']]
@@ -131,14 +124,12 @@ async def test_parsing_none_quoting(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_weird_quotes(parser: type[Parser]):
-    data = 'a"b,$"cd"\r\n' '"ef"g",\r\n' '"$"""","e"$f"\r\n'
+async def test_parsing_weird_quotes(parser: ParserFactory):
+    data = 'a"b,$"cd"\r\n"ef"g",\r\n"$"""","e"$f"\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=False)
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [['a"b', '"cd"'], ['efg"', ""], ['""', 'e$f"']]
@@ -146,7 +137,7 @@ async def test_parsing_weird_quotes(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_strict_quoting(parser: type[Parser]):
+async def test_parsing_strict_quoting(parser: ParserFactory):
     data = '"ab"c,def\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), strict=True)
@@ -155,7 +146,7 @@ async def test_parsing_strict_quoting(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(csv.Error, match="',' expected after '\"'"):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
@@ -164,7 +155,7 @@ async def test_parsing_strict_quoting(parser: type[Parser]):
     reason="CPython bug gh-113785 was fixed in 3.12.9",
 )
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_weird_quotes_nonnumeric(parser: type[Parser]):
+async def test_parsing_weird_quotes_nonnumeric(parser: ParserFactory):
     data = '3.0,\r\n"1."5,"15"\r\n$2,"-4".5\r\n-5$.2,-11'
 
     csv_parser = csv.reader(
@@ -174,9 +165,7 @@ async def test_parsing_weird_quotes_nonnumeric(parser: type[Parser]):
         strict=False,
     )
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     assert csv_result == custom_result
     assert custom_result == [[3.0, ""], ["1.5", "15"], [2.0, "-4.5"], [-5.2, -11.0]]
@@ -184,14 +173,12 @@ async def test_parsing_weird_quotes_nonnumeric(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_escape_after_quote_in_quoted(parser: type[Parser]):
+async def test_parsing_escape_after_quote_in_quoted(parser: ParserFactory):
     data = '"fo"$o\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$")
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
     expected_result = [["fo$o"]]
 
     assert csv_result == expected_result
@@ -200,14 +187,12 @@ async def test_parsing_escape_after_quote_in_quoted(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_escaped_crlf(parser: type[Parser]):
+async def test_parsing_escaped_crlf(parser: ParserFactory):
     data = "foo$\r\nbar\r\n"
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$")
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
     expected_result = [["foo\r"], ["bar"]]
 
     assert csv_result == expected_result
@@ -216,14 +201,12 @@ async def test_parsing_escaped_crlf(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_escaped_crlf_in_quoted(parser: type[Parser]):
+async def test_parsing_escaped_crlf_in_quoted(parser: ParserFactory):
     data = '"foo$\r\n",bar\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$")
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
     expected_result = [["foo\r\n", "bar"]]
 
     assert csv_result == expected_result
@@ -232,14 +215,12 @@ async def test_parsing_escaped_crlf_in_quoted(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_consecutive_newlines(parser: type[Parser]):
+async def test_parsing_consecutive_newlines(parser: ParserFactory):
     data = "foo\r\rbar\n\rbaz\n\nspam\r\n\neggs"
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$")
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
     expected_result = [["foo"], [], ["bar"], [], ["baz"], [], ["spam"], [], ["eggs"]]
 
     assert csv_result == expected_result
@@ -248,13 +229,13 @@ async def test_parsing_consecutive_newlines(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_line_num(parser: type[Parser]):
+async def test_parsing_line_num(parser: ParserFactory):
     data = 'foo,bar,baz\r\nspam,"egg\reggs",milk\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""))
     csv_result = [(csv_parser.line_num, line) for line in csv_parser]
 
-    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
+    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)
     custom_result = [(custom_parser.line_num, line) async for line in custom_parser]
 
     expected_result = [
@@ -268,7 +249,7 @@ async def test_parsing_line_num(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_field_size_limit(parser: type[Parser]):
+async def test_parsing_field_size_limit(parser: ParserFactory):
     csv.field_size_limit(64)
 
     data = "a" * 65 + "\r\n"
@@ -279,12 +260,12 @@ async def test_parsing_field_size_limit(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(csv.Error, match=r"field larger than field limit \(64\)"):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_unterminated_quote(parser: type[Parser]):
+async def test_parsing_unterminated_quote(parser: ParserFactory):
     data = '"abc\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), strict=True)
@@ -293,18 +274,18 @@ async def test_parsing_unterminated_quote(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(csv.Error, match=r"unexpected end of data"):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_unterminated_quote_non_strict(parser: type[Parser]):
+async def test_parsing_unterminated_quote_non_strict(parser: ParserFactory):
     data = '"abc\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), strict=False)
     csv_result = list(csv_parser)
 
-    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
+    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)
     custom_result = [line async for line in custom_parser]
 
     expected_result = [["abc\r\n"]]
@@ -315,7 +296,7 @@ async def test_parsing_unterminated_quote_non_strict(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_eof_in_escape(parser: type[Parser]):
+async def test_parsing_eof_in_escape(parser: ParserFactory):
     data = "a$"
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=True)
@@ -324,18 +305,18 @@ async def test_parsing_eof_in_escape(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(csv.Error, match=r"unexpected end of data"):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_eof_in_escape_non_strict(parser: type[Parser]):
+async def test_parsing_eof_in_escape_non_strict(parser: ParserFactory):
     data = "a$"
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=False)
     csv_result = list(csv_parser)
 
-    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
+    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)
     custom_result = [line async for line in custom_parser]
 
     expected_result = [["a\n"]]
@@ -346,7 +327,7 @@ async def test_parsing_eof_in_escape_non_strict(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_eof_in_quoted_escape(parser: type[Parser]):
+async def test_parsing_eof_in_quoted_escape(parser: ParserFactory):
     data = '"a$'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=True)
@@ -355,18 +336,18 @@ async def test_parsing_eof_in_quoted_escape(parser: type[Parser]):
         list(csv_parser)
 
     with pytest.raises(csv.Error, match=r"unexpected end of data"):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_eof_in_quoted_escape_non_strict(parser: type[Parser]):
+async def test_parsing_eof_in_quoted_escape_non_strict(parser: ParserFactory):
     data = '"a$'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), escapechar="$", strict=False)
     csv_result = list(csv_parser)
 
-    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
+    custom_parser = parser(AsyncStringIO(data), csv_parser.dialect)
     custom_result = [line async for line in custom_parser]
 
     expected_result = [["a\n"]]
@@ -377,13 +358,11 @@ async def test_parsing_eof_in_quoted_escape_non_strict(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_no_newline_at_the_end(parser: type[Parser]):
+async def test_parsing_no_newline_at_the_end(parser: ParserFactory):
     data = "pi,3.1416\r\nsqrt2,1.4142\r\nphi,1.618\r\ne,2.7183"
 
     csv_result = list(csv.reader(io.StringIO(data, newline="")))
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv.get_dialect("excel"))  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv.get_dialect("excel"))]
 
     assert csv_result == custom_result
     assert custom_result == [
@@ -396,13 +375,13 @@ async def test_parsing_no_newline_at_the_end(parser: type[Parser]):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_trailing_carriage_return(parser: type[Parser]):
+async def test_parsing_trailing_carriage_return(parser: ParserFactory):
     data = "a\r"
 
     csv_reader = csv.reader(io.StringIO(data, newline=""), strict=True)
     csv_result = list(csv_reader)
 
-    custom_reader = parser(AsyncStringIO(data), csv_reader.dialect)  # type: ignore
+    custom_reader = parser(AsyncStringIO(data), csv_reader.dialect)
     custom_result = [r async for r in custom_reader]
 
     assert csv_result == custom_result
@@ -412,14 +391,12 @@ async def test_parsing_trailing_carriage_return(parser: type[Parser]):
 @pytest.mark.asyncio
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="csv.QUOTE_STRINGS was added in 3.12")
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_quote_strings(parser: type[Parser]):
+async def test_parsing_quote_strings(parser: ParserFactory):
     data = '3.14,,"abc",""\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), quoting=csv.QUOTE_STRINGS, strict=True)  # type: ignore
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     if sys.version_info < (3, 13):
         # https://github.com/python/cpython/issues/113732
@@ -432,7 +409,7 @@ async def test_parsing_quote_strings(parser: type[Parser]):
 @pytest.mark.asyncio
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="csv.QUOTE_STRINGS was added in 3.12")
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_quote_strings_non_float(parser: type[Parser]):
+async def test_parsing_quote_strings_non_float(parser: ParserFactory):
     data = "abc"
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), quoting=csv.QUOTE_STRINGS, strict=True)  # type: ignore
@@ -444,20 +421,18 @@ async def test_parsing_quote_strings_non_float(parser: type[Parser]):
             list(csv_parser)
 
     with pytest.raises(ValueError):
-        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]  # type: ignore
+        [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="csv.QUOTE_NOTNULL was added in 3.12")
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
-async def test_parsing_quote_not_null(parser: type[Parser]):
+async def test_parsing_quote_not_null(parser: ParserFactory):
     data = '3.14,,abc,""\r\n'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""), quoting=csv.QUOTE_NOTNULL, strict=True)  # type: ignore
     csv_result = list(csv_parser)
-    custom_result = [
-        r async for r in parser(AsyncStringIO(data), csv_parser.dialect)  # type: ignore
-    ]
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
 
     if sys.version_info < (3, 13):
         # https://github.com/python/cpython/issues/113732
