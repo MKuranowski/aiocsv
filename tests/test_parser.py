@@ -395,6 +395,21 @@ async def test_parsing_no_newline_at_the_end(parser: type[Parser]):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
+async def test_parsing_trailing_carriage_return(parser: type[Parser]):
+    data = "a\r"
+
+    csv_reader = csv.reader(io.StringIO(data, newline=""), strict=True)
+    csv_result = list(csv_reader)
+
+    custom_reader = parser(AsyncStringIO(data), csv_reader.dialect)  # type: ignore
+    custom_result = [r async for r in custom_reader]
+
+    assert csv_result == custom_result
+    assert custom_result == [["a"]]
+
+
+@pytest.mark.asyncio
 @pytest.mark.skipif(sys.version_info < (3, 12), reason="csv.QUOTE_STRINGS was added in 3.12")
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
 async def test_parsing_quote_strings(parser: type[Parser]):

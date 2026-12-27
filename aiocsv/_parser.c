@@ -446,6 +446,10 @@ static int Parser_save_field(Parser* self) {
     return !failed;
 }
 
+static inline bool Parser_is_in_dirty_eof(Parser* self) {
+    return self->eof && self->state != STATE_START_RECORD;
+}
+
 static inline int Parser_add_field_at_eof(Parser* self) {
     if (self->state == STATE_ESCAPE || self->state == STATE_ESCAPE_IN_QUOTED) {
         if (!Parser_add_char(self, '\n')) return 0;
@@ -641,7 +645,7 @@ static PyObject* Parser_try_parse(Parser* self) {
         if (decision != DECISION_DONE_WITHOUT_CONSUMING) ++self->buffer_idx;
     }
 
-    if (decision != DECISION_CONTINUE || (self->eof && !state_is_end_of_record(self->state))) {
+    if (decision != DECISION_CONTINUE || Parser_is_in_dirty_eof(self)) {
         if (self->dialect.strict && state_is_unexpected_at_eof(self->state)) {
             PyErr_SetString(parser_get_module_state(self)->csv_error, "unexpected end of data");
             return NULL;
