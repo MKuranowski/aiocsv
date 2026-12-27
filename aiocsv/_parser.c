@@ -655,7 +655,7 @@ static PyObject* Parser_try_parse(Parser* self) {
             return NULL;
         }
 
-        Parser_add_field_at_eof(self);
+        if (!Parser_add_field_at_eof(self)) return NULL;
         return Parser_extract_record(self);
     }
     return NULL;
