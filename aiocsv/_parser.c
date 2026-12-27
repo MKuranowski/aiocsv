@@ -25,7 +25,7 @@
 
 #if PY_VERSION_HEX < 0x030D0000
 
-static int PyModule_Add(PyObject* module, const char* name, PyObject* value) {
+static int PyModule_Add(PyObject* module, char const* name, PyObject* value) {
     if (PyModule_AddObject(module, name, value) < 0) {
         Py_XDECREF(value);
         return -1;
@@ -728,7 +728,8 @@ ret:
 static PyObject* Parser_next(Parser* self) {
     // Prevent _Parser from being shared across threads
     if (self->thread_id != PyThread_get_thread_ident()) {
-        PyErr_SetString(PyExc_RuntimeError, "aiocsv._parser.Parser instance must not be shared across threads");
+        PyErr_SetString(PyExc_RuntimeError,
+                        "aiocsv._parser.Parser instance must not be shared across threads");
         return NULL;
     }
 
