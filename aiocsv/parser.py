@@ -283,6 +283,7 @@ class Parser:
         if self.state in (ParserState.ESCAPE, ParserState.ESCAPE_IN_QUOTED):
             self.add_char("\n")
         if not self.state.is_end_of_record():
+            self.line_num += 1
             self.save_field()
 
     def extract_record(self) -> list[str]:

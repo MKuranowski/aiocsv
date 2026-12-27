@@ -455,7 +455,11 @@ static inline int Parser_add_field_at_eof(Parser* self) {
         if (!Parser_add_char(self, '\n')) return 0;
     }
 
-    if (!state_is_end_of_record(self->state)) return Parser_save_field(self);
+    if (!state_is_end_of_record(self->state)) {
+        ++self->line_num;
+        return Parser_save_field(self);
+    }
+
     return 1;
 }
 

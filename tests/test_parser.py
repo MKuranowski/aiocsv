@@ -230,7 +230,7 @@ async def test_parsing_consecutive_newlines(parser: ParserFactory):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
 async def test_parsing_line_num(parser: ParserFactory):
-    data = 'foo,bar,baz\r\nspam,"egg\reggs",milk\r\n'
+    data = 'foo,bar,baz\r\nspam,"egg\reggs",milk\r\nlorem,ipsum,dolor'
 
     csv_parser = csv.reader(io.StringIO(data, newline=""))
     csv_result = [(csv_parser.line_num, line) for line in csv_parser]
@@ -241,6 +241,7 @@ async def test_parsing_line_num(parser: ParserFactory):
     expected_result = [
         (1, ["foo", "bar", "baz"]),
         (3, ["spam", "egg\reggs", "milk"]),
+        (4, ["lorem", "ipsum", "dolor"]),
     ]
 
     assert csv_result == expected_result
