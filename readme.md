@@ -76,6 +76,9 @@ However, there are a few notable differences, due to technical limitations or CP
 
 - Readers accept objects with async `read` methods, instead of an AsyncIterable over lines
     from a file.
+- After a parsing error (`csv.Error`), `AsyncReader` and `AsyncDictReader` raise
+    `StopAsyncIteration` on subsequent reads. A newline can be part of a quoted field,
+    so skipping to the next line could return a partial record.
 - `AsyncDictReader.fieldnames` can be `None` - use `await AsyncDictReader.get_fieldnames()` instead.
 - Changes to `csv.field_size_limit` are not picked up by existing Reader instances.
     The field size limit is cached on Reader instantiation to avoid expensive function calls

@@ -137,6 +137,28 @@ async def test_parsing_weird_quotes(parser: ParserFactory):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
+@pytest.mark.parametrize(("bad_row", "strict"), [('"x"y,1', True), ("12345,1", False)])
+async def test_stops_after_csv_error(parser: ParserFactory, bad_row: str, strict: bool):
+    source = AsyncStringIO(f"a,b\n{bad_row}\nok,1\n")
+    dialect = csv.reader("", strict=strict).dialect
+    old_limit = csv.field_size_limit(4)
+    try:
+        rows = aiter(parser(source, dialect))
+    finally:
+        csv.field_size_limit(old_limit)
+
+    assert await anext(rows) == ["a", "b"]
+    with pytest.raises(csv.Error):
+        await anext(rows)
+
+    position = source.ptr
+    with pytest.raises(StopAsyncIteration):
+        await anext(rows)
+    assert source.ptr == position
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
 async def test_parsing_strict_quoting(parser: ParserFactory):
     data = '"ab"c,def\r\n'
 

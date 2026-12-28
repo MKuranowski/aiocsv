@@ -105,7 +105,13 @@ class Parser:
                     self.eof = not e.value
 
             # Advance parsing
-            record = self.try_parse()
+            try:
+                record = self.try_parse()
+            except csv.Error:
+                # A newline may be inside a quoted field, so we can't safely resynchronize.
+                self.buffer = ""
+                self.eof = True
+                raise
 
         # Generate a row, or stop iteration altogether
         if record is None:

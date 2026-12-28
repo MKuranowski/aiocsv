@@ -765,7 +765,14 @@ static PyObject* Parser_next(Parser* self) {
 
         // Advance parsing
         record = Parser_try_parse(self);
-        if (PyErr_Occurred()) return NULL;
+        if (PyErr_Occurred()) {
+            if (PyErr_ExceptionMatches(parser_get_module_state(self)->csv_error)) {
+                // A newline may be inside a quoted field, so we can't safely resynchronize.
+                Py_CLEAR(self->buffer_str);
+                self->eof = true;
+            }
+            return NULL;
+        }
     }
 
     // Generate a row or stop iteration altogether
