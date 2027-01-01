@@ -80,6 +80,38 @@ async def test_parsing_empty(parser: ParserFactory):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
+async def test_parsing_skipinitialspace_before_quote(parser: ParserFactory):
+    data = 'a, "b,c",  "d""e"\r\n "f\ng", h\r\n'
+
+    csv_parser = csv.reader(io.StringIO(data, newline=""), skipinitialspace=True, strict=True)
+    csv_result = list(csv_parser)
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
+
+    assert csv_result == custom_result
+    assert custom_result == [["a", "b,c", 'd"e'], ["f\ng", "h"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
+async def test_parsing_skipinitialspace_keeps_other_whitespace(parser: ParserFactory):
+    # Only unquoted and unescaped spaces are skipped
+    data = '" a", $ b,\tc, \u00a0d\r\n'
+
+    csv_parser = csv.reader(
+        io.StringIO(data, newline=""),
+        escapechar="$",
+        skipinitialspace=True,
+        strict=True,
+    )
+    csv_result = list(csv_parser)
+    custom_result = [r async for r in parser(AsyncStringIO(data), csv_parser.dialect)]
+
+    assert csv_result == custom_result
+    assert custom_result == [[" a", " b", "\tc", "\u00a0d"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("parser", PARSERS, ids=PARSER_NAMES)
 async def test_parsing_nonnumeric(parser: ParserFactory):
     data = '1,2\n"a",,3.14'
 
