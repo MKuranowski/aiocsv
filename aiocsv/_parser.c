@@ -381,12 +381,6 @@ static int Parser_add_char(Parser* self, Py_UCS4 c) {
     return 1;
 }
 
-static Py_ssize_t find_first_non_space(Py_UCS4* str, Py_ssize_t len) {
-    Py_ssize_t i = 0;
-    while (i < len && Py_UNICODE_ISSPACE(str[i])) ++i;
-    return i;
-}
-
 static int Parser_save_field(Parser* self) {
     // Ensure parser has a list
     if (!self->record_so_far) {
@@ -395,15 +389,8 @@ static int Parser_save_field(Parser* self) {
     }
 
     // Convert field_so_far to a PyUnicode object
-    PyObject* field = NULL;
-    if (self->dialect.skipinitialspace) {
-        Py_ssize_t offset = find_first_non_space(self->field_so_far, self->field_so_far_len);
-        field = PyUnicode_FromKindAndData(PyUnicode_4BYTE_KIND, self->field_so_far + offset,
-                                          self->field_so_far_len - offset);
-    } else {
-        field = PyUnicode_FromKindAndData(PyUnicode_4BYTE_KIND, self->field_so_far,
-                                          self->field_so_far_len);
-    }
+    PyObject* field = PyUnicode_FromKindAndData(PyUnicode_4BYTE_KIND, self->field_so_far,
+                                                self->field_so_far_len);
     if (!field) return 0;
 
     self->field_so_far_len = 0;
@@ -584,6 +571,10 @@ static Decision Parser_process_char_in_start_field(Parser* self, Py_UCS4 c) {
         return DECISION_CONTINUE;
     } else if (c == self->dialect.escapechar) {
         self->state = STATE_ESCAPE;
+        return DECISION_CONTINUE;
+    } else if (c == ' ' && self->dialect.skipinitialspace) {
+        // Leave START_RECORD, as a line with only spaces still has one, empty field
+        self->state = STATE_START_FIELD;
         return DECISION_CONTINUE;
     } else if (c == self->dialect.delimiter) {
         if (!Parser_save_field(self)) return DECISION_ERROR;

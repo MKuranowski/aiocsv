@@ -4,7 +4,7 @@
 
 import csv
 import sys
-from collections.abc import AsyncIterator, Awaitable, Generator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Generator
 from enum import IntEnum, auto
 from typing import Any, Final
 
@@ -174,7 +174,9 @@ class Parser:
             self.state = ParserState.IN_QUOTED_FIELD
         elif c == self.dialect.escapechar:
             self.state = ParserState.ESCAPE
-        # XXX: skipinitialspace handling is done in save_field()
+        elif c == " " and self.dialect.skipinitialspace:
+            # Leave START_RECORD, as a line with only spaces still has one, empty field
+            self.state = ParserState.START_FIELD
         elif c == self.dialect.delimiter:
             self.save_field()
             self.state = ParserState.START_FIELD
@@ -257,11 +259,7 @@ class Parser:
         self.field_so_far.append(c)
 
     def save_field(self) -> None:
-        field: str | float | None
-        if self.dialect.skipinitialspace:
-            field = "".join(self.field_so_far[self.find_first_non_space(self.field_so_far) :])
-        else:
-            field = "".join(self.field_so_far)
+        field: str | float | None = "".join(self.field_so_far)
 
         # Handle unquoted fields for special quote modes
         if self.dialect.quoting == QUOTE_NONNUMERIC and not self.field_was_quoted:
@@ -304,10 +302,3 @@ class Parser:
         else:
             self.last_char_was_cr = False
         return c
-
-    @staticmethod
-    def find_first_non_space(x: Sequence[str]) -> int:
-        for i, c in enumerate(x):
-            if not c.isspace():
-                return i
-        return len(x)
